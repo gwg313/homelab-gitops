@@ -1,0 +1,55 @@
+# SQLite databases (slink.db, slink_store.db) and the generated JWT, Mercure
+# and app secrets live in /app/var/data. SQLite locks up on NFS, so that
+# directory gets a static iSCSI LUN (TrueNAS target slink, LUN 0, CHAP).
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: slink-data-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: slink
+    name: slink-data
+  iscsi:
+    targetPortal: truenas.local.gwg313.xyz:3260
+    iqn: iqn.2005-10.org.freenas.ctl:slink
+    lun: 0
+    fsType: ext4
+    readOnly: false
+    chapAuthDiscovery: true
+    chapAuthSession: true
+    secretRef:
+      name: slink-iscsi-auth
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slink-data
+  namespace: slink
+spec:
+  storageClassName: manual
+  volumeName: slink-data-pv
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+# Uploaded images: plain files, fine on NFS.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: slink-images
+  namespace: slink
+spec:
+  storageClassName: nfs-retain
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi

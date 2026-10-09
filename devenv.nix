@@ -1,4 +1,5 @@
 {
+
   pkgs,
   lib,
   config,
@@ -23,6 +24,7 @@
     yamlfmt
     go-task
     openssl
+    nodejs_26
   ];
 
   # https://devenv.sh/languages/

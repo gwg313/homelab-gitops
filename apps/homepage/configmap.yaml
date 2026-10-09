@@ -16,6 +16,9 @@ data:
         - Navidrome:
             href: https://music.gwg313.xyz
             description: Music streaming server
+        - Slink:
+            href: https://img.gwg313.xyz
+            description: Image sharing
 
     - Productivity:
         - Plane:

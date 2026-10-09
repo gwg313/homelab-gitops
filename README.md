@@ -68,6 +68,7 @@ Each application directory contains the manifests or Helm values required to dep
 | mealie | Recipes |
 | navidrome | Music streaming |
 | plane | Project management |
+| slink | Image sharing |
 | soulsync | Music library automation (slskd behind a ProtonVPN gluetun sidecar) |
 | stirling-pdf | PDF tools |
 | tuwunel | Matrix homeserver |

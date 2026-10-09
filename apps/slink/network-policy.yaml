@@ -1,0 +1,19 @@
+# DNS egress and default-deny ingress come from the Kyverno-generated
+# namespace baseline (platform/kyverno/policies/40-generate). Slink needs no
+# other egress: its GitHub release check runs in the browser.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: app
+  namespace: slink
+spec:
+  endpointSelector:
+    matchLabels:
+      app: slink
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "3000"
+              protocol: TCP
