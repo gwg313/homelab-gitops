@@ -21,7 +21,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: vikunja
-          image: vikunja/vikunja:0.24.6
+          image: vikunja/vikunja:2.8.0
           securityContext:
             allowPrivilegeEscalation: false
             runAsNonRoot: true
@@ -29,6 +29,10 @@ spec:
             capabilities:
               drop:
                 - ALL
+          env:
+            - name: VIKUNJA_SERVICE_PUBLICURL
+              value: "https://todo.gwg313.xyz"
+
           ports:
             - containerPort: 3456
           resources:
