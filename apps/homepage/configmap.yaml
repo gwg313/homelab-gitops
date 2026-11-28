@@ -36,6 +36,9 @@ data:
         - Karakeep:
             href: https://bookmarks.gwg313.xyz
             description: Bookmark manager
+        - Joplin:
+            href: https://notes.gwg313.xyz
+            description: Note sync server
         - Stirling PDF:
             href: https://pdftools.gwg313.xyz
             description: PDF toolkit

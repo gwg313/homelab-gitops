@@ -1,0 +1,90 @@
+# Joplin's postgres, run the same way as plane's (see the longer explanation
+# in apps/plane/templates/postgres-custom.yaml): postgres's own entrypoint
+# starts as root, chowns its data dir, then drops privileges, but our NFS
+# storage (TrueNAS) remaps every file to uid/gid 1000 on the server side, so
+# the alpine "postgres" uid (70) never matches what ends up on disk and
+# postgres's own ownership check always fails. Running as 1000 -- the same
+# uid every other app in this repo uses against this same NFS export --
+# matches what the server assigns either way.
+apiVersion: v1
+kind: Service
+metadata:
+  name: joplin-postgres
+  namespace: joplin
+spec:
+  clusterIP: None
+  selector:
+    app: joplin-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: joplin-postgres
+  namespace: joplin
+spec:
+  serviceName: joplin-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: joplin-postgres
+  template:
+    metadata:
+      labels:
+        app: joplin-postgres
+    spec:
+      securityContext:
+        runAsUser: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          image: postgres:15.7-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1000
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/joplin
+            - name: POSTGRES_USER
+              value: joplin
+            - name: POSTGRES_DB
+              value: joplin
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: joplin-secrets
+                  key: POSTGRES_PASSWORD
+          ports:
+            - containerPort: 5432
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - mountPath: /var/lib/postgresql/data
+              name: pgdata
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        storageClassName: nfs-retain
+        resources:
+          requests:
+            storage: 5Gi

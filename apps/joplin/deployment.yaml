@@ -1,0 +1,91 @@
+# The joplin/server image sets USER joplin (uid/gid 1001 -- the node user
+# already owns 1000 in the base image; verified with `id` in the published
+# image), so this runs rootless with no escape-hatch labels. pm2 supervises
+# the node process and writes under /opt/pm2 and /home/joplin, both owned by
+# 1001 in the image.
+#
+# MAILER_ENABLED=0 because there is no SMTP relay in the cluster: sign-up
+# confirmation emails can't be sent, so new accounts are confirmed by the
+# admin instead (log in as admin@localhost -- initial credentials are printed
+# in the server logs -- then confirm the account under Users).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: joplin
+  namespace: joplin
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: joplin
+  template:
+    metadata:
+      labels:
+        app: joplin
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+      containers:
+        - name: joplin
+          image: joplin/server:3.7.6
+          securityContext:
+            allowPrivilegeEscalation: false
+            runAsNonRoot: true
+            runAsUser: 1001
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: APP_BASE_URL
+              value: "https://notes.gwg313.xyz"
+            - name: APP_PORT
+              value: "22300"
+            - name: DB_CLIENT
+              value: pg
+            - name: POSTGRES_HOST
+              value: joplin-postgres
+            - name: POSTGRES_PORT
+              value: "5432"
+            - name: POSTGRES_DATABASE
+              value: joplin
+            - name: POSTGRES_USER
+              value: joplin
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: joplin-secrets
+                  key: POSTGRES_PASSWORD
+            - name: MAILER_ENABLED
+              value: "0"
+          ports:
+            - containerPort: 22300
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /api/ping
+              port: http
+              httpHeaders:
+                # Joplin 404s any request whose Host header doesn't exactly
+                # match APP_BASE_URL (isValidOrigin in routeUtils.ts); the
+                # kubelet defaults to the pod IP as Host.
+                - name: Host
+                  value: notes.gwg313.xyz
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            # First boot runs DB migrations, which can take a minute or two;
+            # there is deliberately no liveness probe so a slow migration is
+            # never killed mid-run.
+            failureThreshold: 12
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi

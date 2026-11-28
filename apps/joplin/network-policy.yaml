@@ -1,0 +1,65 @@
+# ----------------------------------------------------
+# Ingress only from Gateway API
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: joplin
+spec:
+  endpointSelector:
+    matchLabels:
+      app: joplin
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "22300"
+              protocol: TCP
+---
+# ----------------------------------------------------
+# server <-> postgres talk freely within the namespace
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: intra-namespace-allow
+  namespace: joplin
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: joplin
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: joplin
+---
+# ----------------------------------------------------
+# NTP for the startup time-drift check -- Joplin exits if it
+# can't reach NTP_SERVER (default pool.ntp.org:123) at boot.
+# To avoid world egress entirely, run an internal NTP server
+# and set NTP_SERVER on the deployment instead.
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ntp
+  namespace: joplin
+spec:
+  endpointSelector:
+    matchLabels:
+      app: joplin
+  egress:
+    - toFQDNs:
+        - matchName: pool.ntp.org
+      toPorts:
+        - ports:
+            - port: "123"
+              protocol: UDP
+# No other internet egress: MAILER_ENABLED=0 and sync traffic is
+# client-initiated inbound. DNS egress to CoreDNS comes from the
+# Kyverno-generated namespace baseline (see
+# platform/kyverno/policies/40-generate).

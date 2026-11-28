@@ -64,6 +64,7 @@ Each application directory contains the manifests or Helm values required to dep
 | homebox | Home inventory |
 | homepage | Dashboard |
 | it-tools | Developer utilities |
+| joplin | Notes |
 | karakeep | Bookmarks |
 | mealie | Recipes |
 | navidrome | Music streaming |
