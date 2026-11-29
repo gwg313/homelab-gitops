@@ -1,0 +1,145 @@
+# Immich's postgres image ships the vectorchord + pgvectors extensions it
+# requires. Upstream requires the database volume to be local Linux storage
+# -- newer builds of this image even refuse to start on NFS (stat -f check
+# in immich-docker-entrypoint.sh, immich-app/base-images; this tag predates
+# the check, so don't count on it when bumping the image). So unlike
+# plane's/joplin's plain postgres -- which just has uid-mapping quirks on
+# NFS -- this one gets a real block device: an iSCSI LUN on TrueNAS, same
+# pattern as apps/navidrome/pv.yaml.
+#
+# ext4 keeps real ownership, so the stock entrypoint works unmodified: it
+# starts as root, chowns PGDATA, then drops to the postgres user via gosu.
+# That needs the allow-root escape hatch (namespace is opted in) plus the
+# capabilities default-drop-all-capabilities strips.
+#
+# Day-1 prerequisite outside GitOps: a zvol + iSCSI target
+# iqn.2005-10.org.freenas.ctl:immich (lun 0, >= 20Gi) on TrueNAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: immich-postgres-pv
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: immich-iscsi
+  claimRef:
+    namespace: immich
+    name: immich-postgres-data
+  iscsi:
+    targetPortal: truenas.local.gwg313.xyz:3260
+    iqn: iqn.2005-10.org.freenas.ctl:immich
+    lun: 0
+    fsType: ext4
+    readOnly: false
+    chapAuthDiscovery: true
+    chapAuthSession: true
+    secretRef:
+      name: immich-iscsi-auth
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-postgres-data
+  namespace: immich
+spec:
+  storageClassName: immich-iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: immich-postgres
+  namespace: immich
+spec:
+  clusterIP: None
+  selector:
+    app: immich-postgres
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: immich-postgres
+  namespace: immich
+spec:
+  serviceName: immich-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: immich-postgres
+  template:
+    metadata:
+      labels:
+        app: immich-postgres
+        security.policy/allow-root: "true"
+    spec:
+      containers:
+        - name: postgres
+          image: ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              # re-added for the stock entrypoint: CHOWN for the chown,
+              # SETUID/SETGID for gosu
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: POSTGRES_USER
+              value: immich
+            - name: POSTGRES_DB
+              value: immich
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: immich-secrets
+                  key: DB_PASSWORD
+            - name: POSTGRES_INITDB_ARGS
+              value: --data-checksums
+            # initdb refuses the mount root of a fresh ext4 volume (it
+            # contains lost+found), so use a subdirectory -- as the error
+            # itself recommends. This tag ships the old entrypoint without
+            # the newer $PGDATA/$PG_MAJOR auto-derivation.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+            # DB_STORAGE_TYPE defaults to SSD; set it to HDD if the zvol's
+            # pool is spinning disks
+          ports:
+            - containerPort: 5432
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 2Gi
+          volumeMounts:
+            - mountPath: /var/lib/postgresql/data
+              name: data
+            # the compose file's shm_size: 128mb
+            - mountPath: /dev/shm
+              name: dshm
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: immich-postgres-data
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 128Mi

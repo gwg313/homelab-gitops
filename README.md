@@ -63,6 +63,7 @@ Each application directory contains the manifests or Helm values required to dep
 | harbor | Container registry, including a Docker Hub proxy cache |
 | homebox | Home inventory |
 | homepage | Dashboard |
+| immich | Photos |
 | it-tools | Developer utilities |
 | joplin | Notes |
 | karakeep | Bookmarks |

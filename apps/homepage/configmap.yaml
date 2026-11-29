@@ -19,6 +19,9 @@ data:
         - Slink:
             href: https://img.gwg313.xyz
             description: Image sharing
+        - Immich:
+            href: https://photos.gwg313.xyz
+            description: Photo and video backup
 
     - Productivity:
         - Plane:

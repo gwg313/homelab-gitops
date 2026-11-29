@@ -1,0 +1,10 @@
+# The immich-server image has no non-root user (no USER directive, none
+# created in its Dockerfile) and rootless operation isn't supported
+# upstream, so its pod uses the documented security.policy/allow-root escape
+# hatch -- same as karakeep.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: immich
+  labels:
+    policy.home.arpa/allow-root-optin: "true"

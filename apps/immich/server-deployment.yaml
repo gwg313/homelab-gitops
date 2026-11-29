@@ -1,0 +1,84 @@
+# The immich-server image has no USER directive and no non-root user, and
+# rootless operation isn't supported upstream, so this uses the cluster's
+# documented escape hatch (security.policy/allow-root) -- same as
+# karakeep-web. Media on NFS gets remapped to uid 1000 server-side either
+# way, which root reads/writes fine.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: immich-server
+  namespace: immich
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: immich-server
+  template:
+    metadata:
+      labels:
+        app: immich-server
+        security.policy/allow-root: "true"
+    spec:
+      containers:
+        - name: server
+          image: ghcr.io/immich-app/immich-server:v3.4.2
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: DB_HOSTNAME
+              value: immich-postgres
+            - name: DB_PORT
+              value: "5432"
+            - name: DB_USERNAME
+              value: immich
+            - name: DB_DATABASE_NAME
+              value: immich
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: immich-secrets
+                  key: DB_PASSWORD
+            - name: REDIS_HOSTNAME
+              value: immich-valkey
+            # No machine-learning service (smart search / facial recognition
+            # not wanted, saves the RAM and model downloads). Leave
+            # IMMICH_MACHINE_LEARNING_URL unset and keep "Smart Search" and
+            # "Facial Recognition" disabled in Administration > Settings,
+            # otherwise their jobs log connection errors every few minutes.
+            - name: IMMICH_MEDIA_LOCATION
+              value: /data
+          ports:
+            - containerPort: 2283
+              name: http
+          readinessProbe:
+            httpGet:
+              path: /api/server/ping
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+            timeoutSeconds: 5
+            # Upgrades can run long DB migrations; deliberately no liveness
+            # probe so a slow migration is never killed mid-run.
+            failureThreshold: 12
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              # jobs (thumbnailing, transcoding) run in this process
+              cpu: 2000m
+              memory: 4Gi
+          volumeMounts:
+            - mountPath: /data
+              name: library
+      volumes:
+        - name: library
+          persistentVolumeClaim:
+            claimName: immich-library

@@ -34,3 +34,4 @@ resources:
   - aldine.yaml
   - slink.yaml
   - joplin.yaml
+  - immich.yaml

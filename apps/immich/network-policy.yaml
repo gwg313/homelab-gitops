@@ -1,0 +1,42 @@
+# ----------------------------------------------------
+# Ingress only from Gateway API
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: immich
+spec:
+  endpointSelector:
+    matchLabels:
+      app: immich-server
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "2283"
+              protocol: TCP
+---
+# ----------------------------------------------------
+# server <-> postgres <-> valkey talk freely within the namespace
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: intra-namespace-allow
+  namespace: immich
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: immich
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: immich
+# No internet egress at all: no machine-learning service (no model
+# downloads) and immich-server needs nothing outbound. DNS egress to CoreDNS
+# comes from the Kyverno-generated namespace baseline (see
+# platform/kyverno/policies/40-generate).

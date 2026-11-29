@@ -1,0 +1,16 @@
+# The photo/video library (originals + generated thumbs/transcodes) is plain
+# files -- fine on NFS. TrueNAS maps every file to uid 1000 server-side,
+# which root (the uid immich-server runs as) reads and writes fine.
+# 100Gi is a starting point; grow it as the library grows.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: immich-library
+  namespace: immich
+spec:
+  storageClassName: nfs-retain
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 100Gi
