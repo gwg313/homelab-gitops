@@ -1,0 +1,41 @@
+# ----------------------------------------------------
+# Ingress only from Gateway API
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: allow-ingress
+  namespace: monica
+spec:
+  endpointSelector:
+    matchLabels:
+      app: monica
+  ingress:
+    - fromEntities:
+        - ingress
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+---
+# ----------------------------------------------------
+# app <-> mariadb talk freely within the namespace
+# ----------------------------------------------------
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: intra-namespace-allow
+  namespace: monica
+spec:
+  endpointSelector: {}
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monica
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            io.kubernetes.pod.namespace: monica
+# No internet egress: MAIL_MAILER=log and no external integrations are
+# configured. DNS egress to CoreDNS comes from the Kyverno-generated
+# namespace baseline (see platform/kyverno/policies/40-generate).

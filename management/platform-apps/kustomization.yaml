@@ -35,3 +35,4 @@ resources:
   - slink.yaml
   - joplin.yaml
   - immich.yaml
+  - monica.yaml

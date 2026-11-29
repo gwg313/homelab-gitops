@@ -1,0 +1,46 @@
+# App data on a static iSCSI LUN (per request, all monica volumes are
+# iSCSI): /var/www/html/storage holds uploaded photos/documents, logs,
+# framework cache and the OAuth keys the entrypoint generates. ext4 keeps
+# real ownership, so the entrypoint's chown to www-data just works.
+# Same TrueNAS portal and CHAP setup as the other iSCSI volumes
+# (apps/navidrome/pv.yaml).
+#
+# Day-1 prerequisite outside GitOps: a zvol + iSCSI target
+# iqn.2005-10.org.freenas.ctl:monica (lun 0, >= 10Gi) on TrueNAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: monica-data-pv
+spec:
+  capacity:
+    storage: 10Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: monica-iscsi
+  claimRef:
+    namespace: monica
+    name: monica-data
+  iscsi:
+    targetPortal: truenas.local.gwg313.xyz:3260
+    iqn: iqn.2005-10.org.freenas.ctl:monica
+    lun: 0
+    fsType: ext4
+    readOnly: false
+    chapAuthDiscovery: true
+    chapAuthSession: true
+    secretRef:
+      name: monica-iscsi-auth
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: monica-data
+  namespace: monica
+spec:
+  storageClassName: monica-iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi

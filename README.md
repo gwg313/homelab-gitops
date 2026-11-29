@@ -68,6 +68,7 @@ Each application directory contains the manifests or Helm values required to dep
 | joplin | Notes |
 | karakeep | Bookmarks |
 | mealie | Recipes |
+| monica | Personal CRM |
 | navidrome | Music streaming |
 | plane | Project management |
 | slink | Image sharing |

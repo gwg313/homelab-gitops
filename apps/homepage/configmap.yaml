@@ -42,6 +42,9 @@ data:
         - Joplin:
             href: https://notes.gwg313.xyz
             description: Note sync server
+        - Monica:
+            href: https://contacts.gwg313.xyz
+            description: Personal CRM
         - Stirling PDF:
             href: https://pdftools.gwg313.xyz
             description: PDF toolkit

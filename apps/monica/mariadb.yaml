@@ -1,0 +1,131 @@
+# Monica's database. The app's own docker entrypoint hard-requires MySQL at
+# boot (it waits with mysqli and runs CREATE DATABASE IF NOT EXISTS), even
+# though Monica v4 itself also supports SQLite -- so MariaDB it is.
+#
+# The database volume is iSCSI (per request): ext4 keeps real ownership, so
+# the stock mariadb entrypoint works unmodified -- starts as root, chowns
+# /var/lib/mysql, drops to the mysql user via gosu. That needs the
+# allow-root escape hatch plus the capabilities
+# default-drop-all-capabilities strips.
+#
+# Day-1 prerequisite outside GitOps: a zvol + iSCSI target
+# iqn.2005-10.org.freenas.ctl:monica-db (lun 0, >= 5Gi) on TrueNAS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: monica-db-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes:
+    - ReadWriteOnce
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: monica-iscsi
+  claimRef:
+    namespace: monica
+    name: monica-db
+  iscsi:
+    targetPortal: truenas.local.gwg313.xyz:3260
+    iqn: iqn.2005-10.org.freenas.ctl:monica
+    lun: 1
+    fsType: ext4
+    readOnly: false
+    chapAuthDiscovery: true
+    chapAuthSession: true
+    secretRef:
+      name: monica-iscsi-auth
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: monica-db
+  namespace: monica
+spec:
+  storageClassName: monica-iscsi
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: monica-mariadb
+  namespace: monica
+spec:
+  clusterIP: None
+  selector:
+    app: monica-mariadb
+  ports:
+    - port: 3306
+      targetPort: 3306
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: monica-mariadb
+  namespace: monica
+spec:
+  serviceName: monica-mariadb
+  replicas: 1
+  selector:
+    matchLabels:
+      app: monica-mariadb
+  template:
+    metadata:
+      labels:
+        app: monica-mariadb
+        security.policy/allow-root: "true"
+    spec:
+      containers:
+        - name: mariadb
+          image: mariadb:11.4.14
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              # re-added for the stock entrypoint: CHOWN for the chown,
+              # SETUID/SETGID for gosu
+              add:
+                - CHOWN
+                - DAC_OVERRIDE
+                - FOWNER
+                - SETGID
+                - SETUID
+            seccompProfile:
+              type: RuntimeDefault
+          env:
+            - name: MARIADB_DATABASE
+              value: monica
+            - name: MARIADB_USER
+              value: monica
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: monica-secrets
+                  key: DB_PASSWORD
+            # required by the entrypoint on first init, even when only the
+            # monica user is ever used by the app
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: monica-secrets
+                  key: MARIADB_ROOT_PASSWORD
+          ports:
+            - containerPort: 3306
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+          volumeMounts:
+            - mountPath: /var/lib/mysql
+              name: data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: monica-db

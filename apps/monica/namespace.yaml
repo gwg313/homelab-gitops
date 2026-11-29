@@ -1,0 +1,11 @@
+# Both the monica (php:apache) and mariadb images use the stock root
+# entrypoint flow: start as root, chown their data dirs, then drop to
+# www-data / mysql. Rootless operation isn't supported, so their pods use
+# the documented security.policy/allow-root escape hatch -- same as karakeep
+# and immich.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monica
+  labels:
+    policy.home.arpa/allow-root-optin: "true"
